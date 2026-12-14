@@ -27,12 +27,14 @@ footer{padding:30px 20px;text-align:center;color:#8aa0bd;border-top:1px solid #1
 <label>Seu nome</label><input id="nome" placeholder="Ex.: Maria Silva">
 <label>Endereço de coleta</label><div style="position:relative"><input id="coleta" placeholder="Comece a digitar a rua..." autocomplete="off"><div id="sug-coleta" class="sug"></div></div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Número</label><input id="numColeta" placeholder="123"></div><div><label>Complemento</label><input id="compColeta" placeholder="Loja, sala..."></div></div>
-<button type="button" class="btn" style="background:#2563eb;color:#fff;width:100%;margin-top:12px" onclick="usarGPS()">📍 Usar minha localização atual</button>
+<button type="button" class="btn" style="background:#2563eb;color:#fff;width:100%;margin-top:12px" onclick="usarGPS()">📍 A coleta é onde o cliente está agora</button>
 <label>Endereço de entrega</label><div style="position:relative"><input id="entrega" placeholder="Comece a digitar a rua..." autocomplete="off"><div id="sug-entrega" class="sug"></div></div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Número</label><input id="numEntrega" placeholder="456"></div><div><label>Complemento</label><input id="compEntrega" placeholder="Casa, apto..."></div></div>
 <label>O que vai ser entregue?</label><select id="tipo"><option>Documento / envelope</option><option>Mercadoria pequena</option><option>Peça / encomenda</option><option>Outro</option></select>
 <label>Observações</label><textarea id="obs" rows="2" placeholder="Horário, referência, urgência..."></textarea>
-<br><button class="btn" style="width:100%" onclick="pedir()">Pedir pelo WhatsApp →</button>
+<br><button type="button" class="btn" style="width:100%;background:#2563eb;color:#fff;margin-bottom:10px" onclick="atualizarRota()">Calcular rota 🗺️</button>
+<button type="button" class="btn" style="width:100%;background:#f59e0b;color:#1a1000;margin-bottom:10px" onclick="iniciarRota()">🏍️ Iniciar rota (motoboy)</button>
+<button class="btn" style="width:100%" onclick="pedir()">Pedir pelo WhatsApp →</button>
 <p class="muted" style="font-size:13px;margin-top:10px;text-align:center">Prévia demonstrativa — o pedido abre no WhatsApp já preenchido.</p>
 </div></div>
 <div class="grid">
@@ -95,6 +97,12 @@ let timerSug;
  });
  document.addEventListener('click',ev=>{if(!box.contains(ev.target)&&ev.target!==input)box.innerHTML='';});
 });
+function iniciarRota(){
+ const c=(document.getElementById('coleta').value.trim()+' '+document.getElementById('numColeta').value.trim()).trim();
+ const e=(document.getElementById('entrega').value.trim()+' '+document.getElementById('numEntrega').value.trim()).trim();
+ if(!c||!e){alert('Preencha coleta e entrega para iniciar a rota.');return;}
+ window.open('https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(c)+'&destination='+encodeURIComponent(e)+'&travelmode=driving','_blank');
+}
 function usarGPS(){
  if(!navigator.geolocation){alert('Seu aparelho não liberou a localização.');return;}
  navigator.geolocation.getCurrentPosition(async pos=>{
