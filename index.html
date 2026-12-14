@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Entrega Rápida Vale do Aço — Documentos e Mercadorias</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><title>Entrega Rápida Vale do Aço — Documentos e Mercadorias</title>
 <style>
 *{box-sizing:border-box;margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif}body{background:#07111f;color:#eef4ff}
 header{position:sticky;top:0;background:rgba(7,17,31,.92);backdrop-filter:blur(8px);padding:16px 20px;display:flex;justify-content:space-between;align-items:center;z-index:5}
@@ -21,16 +21,15 @@ footer{padding:30px 20px;text-align:center;color:#8aa0bd;border-top:1px solid #1
 <p class="sub">Coleta e entrega em Ipatinga e região, com comprovante de entrega com foto. Para escritórios, clínicas, lojas e você.</p>
 <p class="sub">⚡ Coleta rápida &nbsp; 📸 Comprovante com foto &nbsp; 💬 Pedido pelo WhatsApp</p>
 </div>
+<div class="card" style="padding:0;overflow:hidden"><div id="mapaApp" style="height:340px"></div>
+<div style="padding:16px 20px"><strong id="resumoRota">Preencha coleta e entrega para ver a rota</strong><br><span class="muted" id="precoRota"></span></div></div>
 <div class="card" id="pedido"><h2 style="font-size:24px">Faça seu pedido</h2>
 <label>Seu nome</label><input id="nome" placeholder="Ex.: Maria Silva">
 <label>Endereço de coleta</label><input id="coleta" placeholder="Rua, número, bairro, cidade">
 <label>Endereço de entrega</label><input id="entrega" placeholder="Rua, número, bairro, cidade">
 <label>O que vai ser entregue?</label><select id="tipo"><option>Documento / envelope</option><option>Mercadoria pequena</option><option>Peça / encomenda</option><option>Outro</option></select>
 <label>Observações</label><textarea id="obs" rows="2" placeholder="Horário, referência, urgência..."></textarea>
-<br><button class="btn" style="width:100%;background:#2563eb;color:#fff;margin-bottom:10px" onclick="rota()">Ver rota no mapa 🗺️</button>
-<div id="mapa" style="display:none;margin-bottom:10px"><iframe id="mapaFrame" width="100%" height="300" style="border:0;border-radius:16px" loading="lazy"></iframe>
-<p class="muted" style="font-size:13px;margin-top:6px" id="distancia"></p></div>
-<button class="btn" style="width:100%" onclick="pedir()">Pedir pelo WhatsApp →</button>
+<br><button class="btn" style="width:100%" onclick="pedir()">Pedir pelo WhatsApp →</button>
 <p class="muted" style="font-size:13px;margin-top:10px;text-align:center">Prévia demonstrativa — o pedido abre no WhatsApp já preenchido.</p>
 </div></div>
 <div class="grid">
@@ -51,12 +50,29 @@ function pedir(){
  const msg=`Olá! Quero pedir uma entrega.%0A%0ANome: ${encodeURIComponent(v('nome'))}%0AColeta: ${encodeURIComponent(v('coleta'))}%0AEntrega: ${encodeURIComponent(v('entrega'))}%0ATipo: ${encodeURIComponent(v('tipo'))}%0AObs: ${encodeURIComponent(v('obs'))}`;
  window.open('https://wa.me/?text='+msg,'_blank');
 }
-function rota(){
- const c=document.getElementById('coleta').value.trim(), e=document.getElementById('entrega').value.trim();
- if(!c||!e){alert('Preencha os endereços de coleta e entrega para ver a rota.');return;}
- document.getElementById('mapa').style.display='block';
- document.getElementById('mapaFrame').src='https://maps.google.com/maps?saddr='+encodeURIComponent(c)+'&daddr='+encodeURIComponent(e)+'&output=embed';
- document.getElementById('distancia').textContent='Rota de: '+c+' → '+e;
- document.getElementById('mapa').scrollIntoView({behavior:'smooth'});
+</script><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const mapa=L.map('mapaApp').setView([-19.47,-42.54],12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(mapa);
+let pinC,pinE,linha,timer;
+async function geocodificar(txt){const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q='+encodeURIComponent(txt));const j=await r.json();return j[0]?[+j[0].lat,+j[0].lon]:null;}
+async function atualizarRota(){
+ const c=document.getElementById('coleta').value.trim(),e=document.getElementById('entrega').value.trim();
+ if(c.length<8||e.length<8)return;
+ const pc=await geocodificar(c),pe=await geocodificar(e);
+ if(!pc||!pe){document.getElementById('resumoRota').textContent='Não achei um dos endereços. Tente com rua, número e cidade.';return;}
+ if(pinC)mapa.removeLayer(pinC); if(pinE)mapa.removeLayer(pinE); if(linha)mapa.removeLayer(linha);
+ pinC=L.marker(pc).addTo(mapa).bindPopup('Coleta'); pinE=L.marker(pe).addTo(mapa).bindPopup('Entrega');
+ try{
+  const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${pc[1]},${pc[0]};${pe[1]},${pe[0]}?overview=full&geometries=geojson`);
+  const j=await r.json(); const rota=j.routes[0];
+  linha=L.geoJSON(rota.geometry,{style:{color:'#22c55e',weight:6}}).addTo(mapa);
+  mapa.fitBounds(linha.getBounds(),{padding:[30,30]});
+  const km=rota.distance/1000, min=Math.round(rota.duration/60);
+  const preco=Math.max(15,12+km*2.2);
+  document.getElementById('resumoRota').textContent=`${km.toFixed(1)} km · cerca de ${min} min de moto`;
+  document.getElementById('precoRota').textContent=`Valor estimado: R$ ${preco.toFixed(2).replace('.',',')} (confirmado no WhatsApp)`;
+ }catch(_){mapa.fitBounds([pc,pe],{padding:[30,30]});}
 }
+['coleta','entrega'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(atualizarRota,900);}));
 </script></body></html>
