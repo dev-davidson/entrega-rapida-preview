@@ -52,8 +52,16 @@ footer{padding:30px 20px;text-align:center;color:#8aa0bd;border-top:1px solid #1
 <script>
 function pedir(){
  const v=id=>document.getElementById(id).value.trim();
- const msg=`Olá! Quero pedir uma entrega.%0A%0ANome: ${encodeURIComponent(v('nome'))}%0AColeta: ${encodeURIComponent(v('coleta'))}%0AEntrega: ${encodeURIComponent(v('entrega'))}%0ATipo: ${encodeURIComponent(v('tipo'))}%0AObs: ${encodeURIComponent(v('obs'))}`;
- window.open('https://api.whatsapp.com/send?text='+msg,'_blank');
+ const end=(rua,num,comp)=>[rua,num&&('nº '+num),comp].filter(Boolean).join(', ');
+ if(!v('coleta')||!v('entrega')){alert('Preencha o endereço de coleta e o de entrega antes de pedir.');return;}
+ const linhas=['Olá! Quero pedir uma entrega.','',
+  v('nome')&&('Nome: '+v('nome')),
+  'Coleta: '+end(v('coleta'),v('numColeta'),v('compColeta')),
+  'Entrega: '+end(v('entrega'),v('numEntrega'),v('compEntrega')),
+  'Tipo: '+v('tipo'),
+  window.rotaResumo&&('Rota: '+window.rotaResumo),
+  v('obs')&&('Obs: '+v('obs'))].filter(Boolean);
+ window.open('https://api.whatsapp.com/send?text='+encodeURIComponent(linhas.join('\n')),'_blank');
 }
 </script><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -61,11 +69,17 @@ const mapa=L.map('mapaApp').setView([-19.47,-42.54],12);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(mapa);
 let pinC,pinE,linha,timer,coordColeta=null,coordEntrega=null;
 async function geocodificar(txt){const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q='+encodeURIComponent(txt));const j=await r.json();return j[0]?[+j[0].lat,+j[0].lon]:null;}
+function consultaEndereco(rua,num){
+ rua=rua.trim(); num=num.trim();
+ if(rua.length>45) return rua; // endereço completo vindo da sugestão: não colar o número no fim
+ return [rua,num,'Ipatinga','MG'].filter(Boolean).join(', ');
+}
 async function atualizarRota(){
- const c=(document.getElementById('coleta').value.trim()+' '+document.getElementById('numColeta').value.trim()).trim(),e=(document.getElementById('entrega').value.trim()+' '+document.getElementById('numEntrega').value.trim()).trim();
- if(c.length<8||e.length<8)return;
- const pc=await geocodificar(c),pe=await geocodificar(e);
- if(!pc||!pe){document.getElementById('resumoRota').textContent='Não achei um dos endereços. Tente com rua, número e cidade.';return;}
+ const c=document.getElementById('coleta').value.trim(),e=document.getElementById('entrega').value.trim();
+ if(c.length<8||e.length<8)return false;
+ const pc=coordColeta||await geocodificar(consultaEndereco(c,document.getElementById('numColeta').value));
+ const pe=coordEntrega||await geocodificar(consultaEndereco(e,document.getElementById('numEntrega').value));
+ if(!pc||!pe){document.getElementById('resumoRota').textContent='Não achei um dos endereços. Tente com rua, número e cidade.';return false;}
  if(pinC)mapa.removeLayer(pinC); if(pinE)mapa.removeLayer(pinE); if(linha)mapa.removeLayer(linha);
  coordColeta=pc;coordEntrega=pe;pinC=L.marker(pc).addTo(mapa).bindPopup('Coleta'); pinE=L.marker(pe).addTo(mapa).bindPopup('Entrega');
  try{
@@ -77,9 +91,15 @@ async function atualizarRota(){
   const preco=Math.max(15,12+km*2.2);
   document.getElementById('resumoRota').textContent=`${km.toFixed(1)} km · cerca de ${min} min de moto`;
   document.getElementById('precoRota').textContent=`Valor estimado: R$ ${preco.toFixed(2).replace('.',',')} (confirmado no WhatsApp)`;
+  window.rotaResumo=`${km.toFixed(1)} km, cerca de ${min} min, valor estimado R$ ${preco.toFixed(2).replace('.',',')}`;
  }catch(_){mapa.fitBounds([pc,pe],{padding:[30,30]});}
+ return true;
 }
-['coleta','entrega','numColeta','numEntrega'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(atualizarRota,900);}));
+['coleta','entrega','numColeta','numEntrega'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{
+ if(id==='coleta')coordColeta=null; if(id==='entrega')coordEntrega=null;
+ window.rotaResumo=null;
+ clearTimeout(timer);timer=setTimeout(atualizarRota,900);
+}));
 let timerSug;
 ['coleta','entrega'].forEach(id=>{
  const input=document.getElementById(id),box=document.getElementById('sug-'+id);
@@ -90,26 +110,39 @@ let timerSug;
    try{
     const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=br&addressdetails=1&q='+encodeURIComponent(q+', Ipatinga, MG'));
     const j=await r.json();
-    box.innerHTML=j.map(p=>`<div data-nome="${p.display_name.replace(/"/g,'')}">${p.display_name}</div>`).join('');
-    box.querySelectorAll('div').forEach(d=>d.onclick=()=>{input.value=d.dataset.nome;box.innerHTML='';atualizarRota();});
+    box.innerHTML=j.map(p=>`<div data-nome="${p.display_name.replace(/"/g,'')}" data-lat="${p.lat}" data-lon="${p.lon}">${p.display_name}</div>`).join('');
+    box.querySelectorAll('div').forEach(d=>d.onclick=()=>{
+     input.value=d.dataset.nome;box.innerHTML='';
+     const coord=[+d.dataset.lat,+d.dataset.lon];
+     if(id==='coleta')coordColeta=coord; else coordEntrega=coord;
+     atualizarRota();
+    });
    }catch(_){}
   },500);
  });
  document.addEventListener('click',ev=>{if(!box.contains(ev.target)&&ev.target!==input)box.innerHTML='';});
 });
-function iniciarRota(){
- const c=(document.getElementById('coleta').value.trim()+' '+document.getElementById('numColeta').value.trim()).trim();
- const e=(document.getElementById('entrega').value.trim()+' '+document.getElementById('numEntrega').value.trim()).trim();
+async function iniciarRota(){
+ const c=document.getElementById('coleta').value.trim(),e=document.getElementById('entrega').value.trim();
  if(!c||!e){alert('Preencha coleta e entrega para iniciar a rota.');return;}
- const origem=coordColeta?coordColeta[0]+','+coordColeta[1]:c;const destino=coordEntrega?coordEntrega[0]+','+coordEntrega[1]:e;window.open('https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(origem)+'&destination='+encodeURIComponent(destino)+'&travelmode=driving','_blank');
+ const aba=window.open('','_blank'); // abre já, para o navegador não bloquear depois do cálculo
+ const ok=await atualizarRota();
+ if(!ok||!coordColeta||!coordEntrega){if(aba)aba.close();alert('Não consegui localizar os dois endereços. Confira coleta e entrega e tente de novo.');return;}
+ // Sem origin: o Maps parte de onde o motoboy está, passa na coleta e termina na entrega.
+ const url='https://www.google.com/maps/dir/?api=1'
+  +'&destination='+encodeURIComponent(coordEntrega[0]+','+coordEntrega[1])
+  +'&waypoints='+encodeURIComponent(coordColeta[0]+','+coordColeta[1])
+  +'&travelmode=driving';
+ if(aba)aba.location=url; else window.open(url,'_blank');
 }
 function usarGPS(){
  if(!navigator.geolocation){alert('Seu aparelho não liberou a localização.');return;}
  navigator.geolocation.getCurrentPosition(async pos=>{
   const {latitude:lat,longitude:lon}=pos.coords;
   mapa.setView([lat,lon],15);
+  coordColeta=[lat,lon];
   if(pinC)mapa.removeLayer(pinC);
-  pinC=L.marker([lat,lon]).addTo(mapa).bindPopup('Você está aqui').openPopup();
+  pinC=L.marker([lat,lon]).addTo(mapa).bindPopup('Coleta — onde o cliente está').openPopup();
   try{
    const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`);
    const j=await r.json();
