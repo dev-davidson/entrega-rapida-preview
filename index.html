@@ -14,7 +14,7 @@ section{max-width:1100px;margin:auto;padding:36px 20px}h2{font-size:32px;margin-
 .price{display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid #1e3a5f}
 footer{padding:30px 20px;text-align:center;color:#8aa0bd;border-top:1px solid #16304f}
 @media(max-width:820px){.hero{grid-template-columns:1fr}}
-</style></head><body>
+.sug{position:absolute;left:0;right:0;top:100%;background:#0d1d33;border:1px solid #27476e;border-radius:12px;z-index:20;overflow:hidden}.sug div{padding:12px;cursor:pointer;border-bottom:1px solid #16304f;font-size:14px}.sug div:hover{background:#16304f}</style></head><body>
 <header><div class="logo">Entrega<span>Rápida</span></div><a href="#pedido"><button class="btn">Pedir entrega</button></a></header>
 <div class="hero"><div>
 <h1>Documento ou mercadoria entregue <em>hoje</em>, sem você sair do lugar.</h1>
@@ -25,8 +25,11 @@ footer{padding:30px 20px;text-align:center;color:#8aa0bd;border-top:1px solid #1
 <div style="padding:16px 20px"><strong id="resumoRota">Preencha coleta e entrega para ver a rota</strong><br><span class="muted" id="precoRota"></span></div></div>
 <div class="card" id="pedido"><h2 style="font-size:24px">Faça seu pedido</h2>
 <label>Seu nome</label><input id="nome" placeholder="Ex.: Maria Silva">
-<label>Endereço de coleta</label><input id="coleta" placeholder="Rua, número, bairro, cidade">
-<label>Endereço de entrega</label><input id="entrega" placeholder="Rua, número, bairro, cidade">
+<label>Endereço de coleta</label><div style="position:relative"><input id="coleta" placeholder="Comece a digitar a rua..." autocomplete="off"><div id="sug-coleta" class="sug"></div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Número</label><input id="numColeta" placeholder="123"></div><div><label>Complemento</label><input id="compColeta" placeholder="Loja, sala..."></div></div>
+<button type="button" class="btn" style="background:#2563eb;color:#fff;width:100%;margin-top:12px" onclick="usarGPS()">📍 Usar minha localização atual</button>
+<label>Endereço de entrega</label><div style="position:relative"><input id="entrega" placeholder="Comece a digitar a rua..." autocomplete="off"><div id="sug-entrega" class="sug"></div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Número</label><input id="numEntrega" placeholder="456"></div><div><label>Complemento</label><input id="compEntrega" placeholder="Casa, apto..."></div></div>
 <label>O que vai ser entregue?</label><select id="tipo"><option>Documento / envelope</option><option>Mercadoria pequena</option><option>Peça / encomenda</option><option>Outro</option></select>
 <label>Observações</label><textarea id="obs" rows="2" placeholder="Horário, referência, urgência..."></textarea>
 <br><button class="btn" style="width:100%" onclick="pedir()">Pedir pelo WhatsApp →</button>
@@ -57,7 +60,7 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'�
 let pinC,pinE,linha,timer;
 async function geocodificar(txt){const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q='+encodeURIComponent(txt));const j=await r.json();return j[0]?[+j[0].lat,+j[0].lon]:null;}
 async function atualizarRota(){
- const c=document.getElementById('coleta').value.trim(),e=document.getElementById('entrega').value.trim();
+ const c=(document.getElementById('coleta').value.trim()+' '+document.getElementById('numColeta').value.trim()).trim(),e=(document.getElementById('entrega').value.trim()+' '+document.getElementById('numEntrega').value.trim()).trim();
  if(c.length<8||e.length<8)return;
  const pc=await geocodificar(c),pe=await geocodificar(e);
  if(!pc||!pe){document.getElementById('resumoRota').textContent='Não achei um dos endereços. Tente com rua, número e cidade.';return;}
@@ -74,5 +77,37 @@ async function atualizarRota(){
   document.getElementById('precoRota').textContent=`Valor estimado: R$ ${preco.toFixed(2).replace('.',',')} (confirmado no WhatsApp)`;
  }catch(_){mapa.fitBounds([pc,pe],{padding:[30,30]});}
 }
-['coleta','entrega'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(atualizarRota,900);}));
+['coleta','entrega','numColeta','numEntrega'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(atualizarRota,900);}));
+let timerSug;
+['coleta','entrega'].forEach(id=>{
+ const input=document.getElementById(id),box=document.getElementById('sug-'+id);
+ input.addEventListener('input',()=>{
+  clearTimeout(timerSug); const q=input.value.trim();
+  if(q.length<4){box.innerHTML='';return;}
+  timerSug=setTimeout(async()=>{
+   try{
+    const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=br&addressdetails=1&q='+encodeURIComponent(q+', Ipatinga, MG'));
+    const j=await r.json();
+    box.innerHTML=j.map(p=>`<div data-nome="${p.display_name.replace(/"/g,'')}">${p.display_name}</div>`).join('');
+    box.querySelectorAll('div').forEach(d=>d.onclick=()=>{input.value=d.dataset.nome;box.innerHTML='';atualizarRota();});
+   }catch(_){}
+  },500);
+ });
+ document.addEventListener('click',ev=>{if(!box.contains(ev.target)&&ev.target!==input)box.innerHTML='';});
+});
+function usarGPS(){
+ if(!navigator.geolocation){alert('Seu aparelho não liberou a localização.');return;}
+ navigator.geolocation.getCurrentPosition(async pos=>{
+  const {latitude:lat,longitude:lon}=pos.coords;
+  mapa.setView([lat,lon],15);
+  if(pinC)mapa.removeLayer(pinC);
+  pinC=L.marker([lat,lon]).addTo(mapa).bindPopup('Você está aqui').openPopup();
+  try{
+   const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`);
+   const j=await r.json();
+   if(j.display_name)document.getElementById('coleta').value=j.display_name;
+  }catch(_){}
+  atualizarRota();
+ },()=>alert('Não consegui pegar sua localização. Verifique a permissão do navegador.'));
+}
 </script></body></html>
