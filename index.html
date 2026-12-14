@@ -27,7 +27,10 @@ footer{padding:30px 20px;text-align:center;color:#8aa0bd;border-top:1px solid #1
 <label>Endereço de entrega</label><input id="entrega" placeholder="Rua, número, bairro, cidade">
 <label>O que vai ser entregue?</label><select id="tipo"><option>Documento / envelope</option><option>Mercadoria pequena</option><option>Peça / encomenda</option><option>Outro</option></select>
 <label>Observações</label><textarea id="obs" rows="2" placeholder="Horário, referência, urgência..."></textarea>
-<br><button class="btn" style="width:100%" onclick="pedir()">Pedir pelo WhatsApp →</button>
+<br><button class="btn" style="width:100%;background:#2563eb;color:#fff;margin-bottom:10px" onclick="rota()">Ver rota no mapa 🗺️</button>
+<div id="mapa" style="display:none;margin-bottom:10px"><iframe id="mapaFrame" width="100%" height="300" style="border:0;border-radius:16px" loading="lazy"></iframe>
+<p class="muted" style="font-size:13px;margin-top:6px" id="distancia"></p></div>
+<button class="btn" style="width:100%" onclick="pedir()">Pedir pelo WhatsApp →</button>
 <p class="muted" style="font-size:13px;margin-top:10px;text-align:center">Prévia demonstrativa — o pedido abre no WhatsApp já preenchido.</p>
 </div></div>
 <div class="grid">
@@ -47,5 +50,13 @@ function pedir(){
  const v=id=>document.getElementById(id).value.trim();
  const msg=`Olá! Quero pedir uma entrega.%0A%0ANome: ${encodeURIComponent(v('nome'))}%0AColeta: ${encodeURIComponent(v('coleta'))}%0AEntrega: ${encodeURIComponent(v('entrega'))}%0ATipo: ${encodeURIComponent(v('tipo'))}%0AObs: ${encodeURIComponent(v('obs'))}`;
  window.open('https://wa.me/?text='+msg,'_blank');
+}
+function rota(){
+ const c=document.getElementById('coleta').value.trim(), e=document.getElementById('entrega').value.trim();
+ if(!c||!e){alert('Preencha os endereços de coleta e entrega para ver a rota.');return;}
+ document.getElementById('mapa').style.display='block';
+ document.getElementById('mapaFrame').src='https://maps.google.com/maps?saddr='+encodeURIComponent(c)+'&daddr='+encodeURIComponent(e)+'&output=embed';
+ document.getElementById('distancia').textContent='Rota de: '+c+' → '+e;
+ document.getElementById('mapa').scrollIntoView({behavior:'smooth'});
 }
 </script></body></html>
