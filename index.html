@@ -53,13 +53,13 @@ footer{padding:30px 20px;text-align:center;color:#8aa0bd;border-top:1px solid #1
 function pedir(){
  const v=id=>document.getElementById(id).value.trim();
  const msg=`Olá! Quero pedir uma entrega.%0A%0ANome: ${encodeURIComponent(v('nome'))}%0AColeta: ${encodeURIComponent(v('coleta'))}%0AEntrega: ${encodeURIComponent(v('entrega'))}%0ATipo: ${encodeURIComponent(v('tipo'))}%0AObs: ${encodeURIComponent(v('obs'))}`;
- window.open('https://wa.me/?text='+msg,'_blank');
+ window.open('https://api.whatsapp.com/send?text='+msg,'_blank');
 }
 </script><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const mapa=L.map('mapaApp').setView([-19.47,-42.54],12);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(mapa);
-let pinC,pinE,linha,timer;
+let pinC,pinE,linha,timer,coordColeta=null,coordEntrega=null;
 async function geocodificar(txt){const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q='+encodeURIComponent(txt));const j=await r.json();return j[0]?[+j[0].lat,+j[0].lon]:null;}
 async function atualizarRota(){
  const c=(document.getElementById('coleta').value.trim()+' '+document.getElementById('numColeta').value.trim()).trim(),e=(document.getElementById('entrega').value.trim()+' '+document.getElementById('numEntrega').value.trim()).trim();
@@ -67,7 +67,7 @@ async function atualizarRota(){
  const pc=await geocodificar(c),pe=await geocodificar(e);
  if(!pc||!pe){document.getElementById('resumoRota').textContent='Não achei um dos endereços. Tente com rua, número e cidade.';return;}
  if(pinC)mapa.removeLayer(pinC); if(pinE)mapa.removeLayer(pinE); if(linha)mapa.removeLayer(linha);
- pinC=L.marker(pc).addTo(mapa).bindPopup('Coleta'); pinE=L.marker(pe).addTo(mapa).bindPopup('Entrega');
+ coordColeta=pc;coordEntrega=pe;pinC=L.marker(pc).addTo(mapa).bindPopup('Coleta'); pinE=L.marker(pe).addTo(mapa).bindPopup('Entrega');
  try{
   const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${pc[1]},${pc[0]};${pe[1]},${pe[0]}?overview=full&geometries=geojson`);
   const j=await r.json(); const rota=j.routes[0];
@@ -101,7 +101,7 @@ function iniciarRota(){
  const c=(document.getElementById('coleta').value.trim()+' '+document.getElementById('numColeta').value.trim()).trim();
  const e=(document.getElementById('entrega').value.trim()+' '+document.getElementById('numEntrega').value.trim()).trim();
  if(!c||!e){alert('Preencha coleta e entrega para iniciar a rota.');return;}
- window.open('https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(c)+'&destination='+encodeURIComponent(e)+'&travelmode=driving','_blank');
+ const origem=coordColeta?coordColeta[0]+','+coordColeta[1]:c;const destino=coordEntrega?coordEntrega[0]+','+coordEntrega[1]:e;window.open('https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(origem)+'&destination='+encodeURIComponent(destino)+'&travelmode=driving','_blank');
 }
 function usarGPS(){
  if(!navigator.geolocation){alert('Seu aparelho não liberou a localização.');return;}
